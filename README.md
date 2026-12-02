@@ -238,7 +238,7 @@ and both suites to pass.
 
 The checked-in version is `0.0.0-dev`; CI sets the package version from a
 `v`-prefixed tag and publishes after build, lint, unit, and integration checks
-pass. Prerelease and backport tags follow the same convention as the Corti SDK.
+pass. Prereleases and backports use separate npm dist-tags.
 Before tagging a stable release, move the relevant changelog entries from
 `Unreleased` to a dated release section.
 
