@@ -15,7 +15,7 @@ importers:
         specifier: ^2.0.0
         version: 2.2.8(zod@3.25.76)
       ai:
-        specifier: '>=6.0.0'
+        specifier: ^6.0.0
         version: 6.0.159(zod@3.25.76)
     devDependencies:
       '@a2a-js/sdk':
@@ -36,6 +36,9 @@ importers:
       dotenv:
         specifier: ^17.4.2
         version: 17.4.2
+      semver:
+        specifier: ^7.7.4
+        version: 7.7.4
       tsup:
         specifier: ^8.0.0
         version: 8.5.1(postcss@8.5.9)(typescript@5.9.3)

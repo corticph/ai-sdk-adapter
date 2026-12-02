@@ -9,24 +9,33 @@ concurrency:
 jobs:
   compile:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22, 24]
 
     steps:
       - name: Checkout repo
         uses: actions/checkout@v6
 
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
       - name: Set up node
         uses: actions/setup-node@v6
         with:
-          node-version: 20
-
-      - name: Enable corepack
-        run: corepack enable
+          node-version: ${{ matrix.node }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Compile
         run: pnpm build
+
+      - name: Type-check
+        run: pnpm type-check
+
+      - name: Test packed package
+        run: pnpm test:package
 
   lint:
     runs-on: ubuntu-latest
@@ -35,13 +44,13 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v6
 
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
       - name: Set up node
         uses: actions/setup-node@v6
         with:
-          node-version: 20
-
-      - name: Enable corepack
-        run: corepack enable
+          node-version: 24
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -51,32 +60,63 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
-    env:
-      CLIENT_ID: ${{ vars.CLIENT_ID }}
-      CLIENT_SECRET: ${{ secrets.CLIENT_SECRET }}
-      ENVIRONMENT: ${{ vars.ENVIRONMENT }}
-      TENANT: ${{ vars.TENANT }}
+    strategy:
+      matrix:
+        node: [20, 22, 24]
 
     steps:
       - name: Checkout repo
         uses: actions/checkout@v6
 
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
       - name: Set up node
         uses: actions/setup-node@v6
         with:
-          node-version: 20
-
-      - name: Enable corepack
-        run: corepack enable
+          node-version: ${{ matrix.node }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Test
-        run: pnpm test
+        run: pnpm test:unit
+
+  integration:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    env:
+      CLIENT_ID: ${{ vars.CLIENT_ID }}
+      CLIENT_SECRET: ${{ secrets.CLIENT_SECRET }}
+      ENVIRONMENT: ${{ vars.ENVIRONMENT }}
+      TENANT: ${{ vars.TENANT }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v6
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Require integration credentials
+        run: |
+          if [[ -z "$CLIENT_ID" || -z "$CLIENT_SECRET" || -z "$ENVIRONMENT" || -z "$TENANT" ]]; then
+            echo "Missing required integration configuration: CLIENT_ID, CLIENT_SECRET, ENVIRONMENT, TENANT" >&2
+            exit 1
+          fi
+
+      - name: Test both agent APIs
+        run: pnpm test:integration
 
   publish:
-    needs: [compile, lint, test]
+    needs: [compile, lint, test, integration]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -87,10 +127,13 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v6
 
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
       - name: Set up node
         uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 24
 
       - name: Extract version from tag
         id: version
@@ -116,19 +159,19 @@ jobs:
           echo "package.json version: $(node -p "require('./package.json').version")"
 
 
-      - name: Enable corepack
-        run: corepack enable
-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Build
         run: pnpm build
 
+      - name: Test release package
+        run: pnpm test:package
+
       - name: Publish to npm
         run: |
           publish() {  # use latest npm to ensure OIDC support
-            npx -y npm@latest publish --provenance --access public "$@"
+            pnpm dlx npm@latest publish --provenance --access public "$@"
           }
           SUFFIX="${{ steps.version.outputs.suffix }}"
           if [[ -n "$SUFFIX" ]]; then
@@ -136,8 +179,13 @@ jobs:
           else
             PKG_NAME=$(node -p "require('./package.json').name")
             PKG_VERSION=$(node -p "require('./package.json').version")
-            CURRENT_LATEST=$(npm view "${PKG_NAME}" dist-tags.latest 2>/dev/null || echo "0.0.0")
-            if npx -y semver "${PKG_VERSION}" -r "<${CURRENT_LATEST}" > /dev/null 2>&1; then
+            CURRENT_LATEST=$(npm view "${PKG_NAME}" dist-tags.latest)
+            if [[ -z "$CURRENT_LATEST" ]]; then
+              echo "Could not determine the current latest version of ${PKG_NAME}" >&2
+              exit 1
+            fi
+            SORTED=$(pnpm exec semver "${PKG_VERSION}" "${CURRENT_LATEST}")
+            if [[ "$PKG_VERSION" != "$CURRENT_LATEST" && "$(printf '%s\n' "$SORTED" | head -n 1)" == "$PKG_VERSION" ]]; then
               echo "Publishing ${PKG_VERSION} with --tag backport (current latest is ${CURRENT_LATEST})"
               publish --tag backport
             else

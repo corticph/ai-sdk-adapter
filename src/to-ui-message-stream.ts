@@ -52,7 +52,7 @@ const TASK_STATE_LABELS: Record<number, string> = {
  *
  * // Build params and create stream
  * const factory = new ClientFactory();
- * const client = factory.createFromUrl("https://your.agent/agent-card.json");
+ * const client = await factory.createFromUrl("https://your.agent/agent-card.json");
  * const params = convertToParams(messages, credentials);
  * const a2aStream = client.sendMessageStream(params);
  *
@@ -62,7 +62,7 @@ const TASK_STATE_LABELS: Record<number, string> = {
  *     onStart: () => console.log('Stream started'),
  *     onEvent: () => [],
  *     onFinish: () => console.log('Stream finished'),
- *     onError: (error) => console.error('Error:', error),
+ *     onError: () => console.error('Stream failed'),
  *   },
  * });
  *
@@ -81,7 +81,6 @@ export function toUIMessageStream(
     state: 'unknown',
     taskId: '',
   };
-  let streamError: Error | undefined;
   let finishedState: TaskStatus | undefined;
   let canceled = false;
   // Tracks whether the answer text has already been streamed via artifactUpdate events,
@@ -179,7 +178,7 @@ export function toUIMessageStream(
           activeTextIds.delete(activeTextId);
         }
 
-        if (metadata.contextId || metadata.taskId || metadata.corti) {
+        if (finishedState || metadata.contextId || metadata.taskId || metadata.corti) {
           controller.enqueue({
             messageMetadata: {
               contextId: metadata.contextId,
@@ -192,7 +191,11 @@ export function toUIMessageStream(
         }
 
         controller.enqueue({
-          finishReason: streamError ? 'error' : 'stop',
+          finishReason:
+            finishedState?.state === TaskState.TASK_STATE_FAILED ||
+            finishedState?.state === TaskState.TASK_STATE_REJECTED
+              ? 'error'
+              : 'stop',
           type: 'finish',
         });
 
@@ -293,15 +296,11 @@ export function toUIMessageStream(
           }
         } catch (error) {
           if (canceled) return;
-          streamError = error instanceof Error ? error : new Error(String(error));
-          callbacks?.onError?.(streamError);
-          controller.error(streamError);
+          controller.error(error instanceof Error ? error : new Error(String(error)));
         }
       },
     }),
   );
-
-  if (!callbacks?.onEvent) return transformedStream;
 
   const reader = transformedStream.getReader();
   return new ReadableStream<CortiUIMessageChunk>(
@@ -319,7 +318,9 @@ export function toUIMessageStream(
         } catch (error) {
           if (canceled) return;
           reader.releaseLock();
-          controller.error(error);
+          const streamError = error instanceof Error ? error : new Error(String(error));
+          callbacks?.onError?.(streamError);
+          controller.error(streamError);
         }
       },
       async cancel(reason) {
