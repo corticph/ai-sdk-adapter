@@ -205,7 +205,7 @@ export interface StreamCallbacks {
   onStart?(): void;
 
   /**
-   * Called on successful stream completion with final state.
+   * Called when the stream completes with its final task state, if available.
    */
   onFinish?(state: TaskStatus | undefined): void;
 

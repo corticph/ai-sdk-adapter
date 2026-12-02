@@ -17,8 +17,6 @@ import type { CortiUIMessage, ExpertCredential } from './types.js';
  * @example
  * ```typescript
  * import { convertToParams } from '@corti/ai-sdk-adapter';
- * import { A2AClient } from '@a2a-js/sdk/client';
- *
  * // In a Next.js API route:
  * export async function POST(req: Request) {
  *   const { messages } = await req.json(); // CortiUIMessage[]
