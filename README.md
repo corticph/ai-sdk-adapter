@@ -10,11 +10,12 @@ npm install @corti/ai-sdk-adapter @corti/sdk @a2a-js/sdk ai
 
 ## Overview
 
-This adapter provides three main functions:
+This adapter provides these main functions:
 
-- **`convertToParams()`** - Converts `CortiUIMessage[]` to A2A `MessageSendParams`
+- **`convertToParams()`** - Converts `CortiUIMessage[]` to an A2A `SendMessageRequest`
 - **`toUIMessageStream()`** - Converts A2A stream to UI message stream
 - **`createA2AClientFactory()`** - Creates an A2A client factory configured with Corti authentication
+- **`createFetchImplementation()`** - Creates an authenticated fetch implementation
 
 ## Usage
 
@@ -22,30 +23,29 @@ This adapter provides three main functions:
 
 ```typescript
 import { convertToParams, toUIMessageStream, createA2AClientFactory } from '@corti/ai-sdk-adapter';
-import type { CortiUIMessage, ExpertCredential } from '@corti/ai-sdk-adapter';
-import { CortiClient } from '@corti/lib';
+import type { CortiUIMessage } from '@corti/ai-sdk-adapter';
+import { CortiClient } from '@corti/sdk';
 import { createUIMessageStreamResponse } from 'ai';
 
 export async function POST(req: Request) {
   const { messages }: { messages: CortiUIMessage[] } = await req.json();
 
-  // Optional: Define credentials for MCP servers
-  const credentials: ExpertCredential[] = [
-    {
-      mcp_name: 'my-server',
-      token: process.env.MCP_TOKEN,
-      type: 'bearer' as const,
-    },
-  ];
-
   // Build A2A params from UI messages
-  const params = convertToParams(messages, credentials);
+  const params = convertToParams(messages);
 
   // Create A2A client factory and send message stream
-  const corti = new CortiClient({ /* ... */ });
+  const { CLIENT_ID, CLIENT_SECRET, ENVIRONMENT, TENANT, AGENT_ID } = process.env;
+  if (!CLIENT_ID || !CLIENT_SECRET || !ENVIRONMENT || !TENANT || !AGENT_ID) {
+    throw new Error('Missing Corti configuration');
+  }
+  const corti = new CortiClient({
+    environment: ENVIRONMENT,
+    tenantName: TENANT,
+    auth: { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET },
+  });
   const factory = createA2AClientFactory(corti);
-  const agentUrl = await corti.agents.getCardUrl("your-agent-id");
-  const client = factory.createFromUrl(agentUrl.toString(), '');
+  const agentUrl = await corti.agentic.agents.getCardUrl(AGENT_ID);
+  const client = await factory.createFromUrl(agentUrl.toString(), '');
   const a2aStream = client.sendMessageStream(params);
 
   // Convert to UI stream with optional callbacks
@@ -54,7 +54,7 @@ export async function POST(req: Request) {
       onStart: () => console.log('Stream started'),
       onEvent: () => [],
       onFinish: () => console.log('Stream finished'),
-      onError: (error) => console.error('Error:', error),
+      onError: () => console.error('Stream failed'),
     },
   });
 
@@ -64,21 +64,26 @@ export async function POST(req: Request) {
 
 ### Client-Side (React with useChat)
 
+Install `@ai-sdk/react` and React for this example.
+
 ```typescript
+'use client';
+
 import { useState } from 'react';
-import { useChat } from 'ai/react';
+import { useChat } from '@ai-sdk/react';
+import { DefaultChatTransport } from 'ai';
 import type { CortiUIMessage } from '@corti/ai-sdk-adapter';
 
 export default function Chat() {
   const [input, setInput] = useState('');
   const { messages, sendMessage, status } = useChat<CortiUIMessage>({
-    api: '/api/chat',
+    transport: new DefaultChatTransport({ api: '/api/chat' }),
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!input.trim() || status === "streaming" || status === "submitted") return;
-    sendMessage({ message: input });
+    sendMessage({ text: input });
     setInput('');
   };
 
@@ -111,7 +116,7 @@ import type { CortiUIMessage } from '@corti/ai-sdk-adapter';
 // CortiUIMessage includes:
 // - metadata: contextId, taskId, history, corti, state
 // - credits consumed: message.metadata?.corti?.usage?.creditsConsumed
-// - custom data parts: text with name, json with name/content, status-update
+// - custom data parts: text, json, status-update
 ```
 
 ### ExpertCredential
@@ -199,10 +204,43 @@ than incidental values such as the result of `array.push()`. Explicit `void` or
 
 ## Runtime Support
 
-This package supports:
+The supported Node.js version is 20 or newer. CI tests Node.js 20, 22, and 24.
+The adapter may work in other runtimes depending on their Node.js compatibility;
+specific Edge platforms are not guaranteed.
 
-- Node.js (18+)
-- Edge runtimes (Vercel Edge, Cloudflare Workers)
+The package supports both the Corti agents v1 and agentic v2 APIs. Its supported
+peer major versions are `@corti/sdk` 6, `@a2a-js/sdk` 1, and `ai` 6.
+
+Failed or rejected agent tasks produce a `finish` chunk with `finishReason: 'error'`.
+The terminal task state is also available in message metadata.
+
+## Development and releases
+
+Use Node.js 20 or newer and pnpm:
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build
+pnpm type-check
+pnpm check
+pnpm test:unit
+pnpm test:package
+```
+
+Run `pnpm build` before `pnpm test:package`; the latter checks the packed
+package's ESM and CommonJS entry points and TypeScript declarations.
+
+`pnpm test:integration` runs against real v1 and v2 agents. Set `CLIENT_ID`,
+`CLIENT_SECRET`, `ENVIRONMENT`, and `TENANT` in the environment or a local
+`.env` file. The tests create and delete agents and may incur API usage. Missing
+configuration skips the tests locally; release-tag CI requires the configuration
+and both suites to pass.
+
+The checked-in version is `0.0.0-dev`; CI sets the package version from a
+`v`-prefixed tag and publishes after build, lint, unit, and integration checks
+pass. Prereleases and backports use separate npm dist-tags.
+Before tagging a stable release, move the relevant changelog entries from
+`Unreleased` to a dated release section.
 
 ## Limitations
 

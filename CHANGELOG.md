@@ -7,44 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+These changes are planned for 1.0.0.
 
-- `toUIMessageStream` updated to support the agent's new streaming message format, where response text now arrives incrementally instead of only at the end
+### Migration to 1.0.0
+
+- Failed or rejected agent tasks now emit `finishReason: 'error'` instead of
+  `stop`; continue to inspect message metadata for the exact task state.
+- Supported peer major versions are `@a2a-js/sdk` 1, `@corti/sdk` 6, `ai` 6,
+  and TypeScript 5. Node.js 20 or newer is required.
+- Corti authentication now uses all headers returned by `CortiClient.getHeaders()`.
+- Stream errors now invoke `onError`, including errors from the source iterator.
+- `onEvent` return values are now consumed and promises awaited; observer-only
+  callbacks should return nothing rather than incidental values.
 
 ### Added
 
+- Streaming artifact text is converted incrementally.
 - `onEvent` callbacks can return synchronous or asynchronous arrays of data-only chunks, emitted before built-in event conversion
 - Invalid callback output is discarded with payload-free warnings; pending callback output is discarded after stream cancellation
+
+### Fixed
+
+- Data parts in final status updates are emitted as data chunks.
+- Corti metadata from final status updates is preserved.
+- ESM and CommonJS consumers resolve their respective TypeScript declarations.
+
+## [0.4.0] - 2026-08-19
+
+### Added
+
+- Support for the Corti agentic v2 API and A2A v1 protocol, alongside v1 compatibility.
 - `createA2AClientFactory` function to create A2A client factories with automatic Corti authentication
 - `createFetchImplementation` helper function for creating authenticated fetch wrappers
-- Comprehensive unit test suite for all core modules (convert-to-params, create-client-factory, to-ui-message-stream, to-a2a-messages)
-- Integration test suite with real Corti agents validating end-to-end flows
-- Environment variable configuration support for integration tests via dotenv
-- CI workflow with automated compile, lint, test, and publish jobs
-- Support for publishing prerelease versions with custom npm tags
-- Node.js 20 specified as the runtime version for CI
-
-### Changed
-
-- Breaking: `onEvent` return values are now consumed and promises awaited, preserving event order; callback throws and rejections are reported through `onError`
-- Renamed `buildParams` to `convertToParams` for clarity
-- Renamed `ChatCredential` to `ExpertCredential`
-- Renamed `CortiUIData` to `CortiUIDataTypes`
-- Renamed `A2AMetadata` to `ResponseMetadata`
-- Renamed `A2AStreamOptions` to `StreamConversionOptions`
-- Moved `toA2AMessages` helper to helpers directory
-- Bumped `@corti/sdk` to `^1.0.0-rc.6` to match peerDependencies
-- Simplified callback types and improved type organization in types.ts
-- Fixed CI workflow to use `vars.CLIENT_ID` for repository variables
-- Switched from npm to pnpm as the package manager
-- Added `packageManager` field to package.json specifying pnpm@9.0.0
-- Updated all package scripts to use pnpm instead of npm
-
-### Removed
-
-- `convertA2AResponse` function (synchronous implementation no longer supported)
-- `A2AResponse` type export
-- `A2AStreamEventData` type export
+- CI with automated checks and tag-driven publishing.
 
 ## [0.1.1] - 2026-04-08
 
@@ -85,3 +80,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [0.1.1]: https://github.com/corticph/ai-sdk-adapter/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/corticph/ai-sdk-adapter/releases/tag/v0.1.0
+[0.4.0]: https://github.com/corticph/ai-sdk-adapter/compare/v0.1.1...v0.4.0

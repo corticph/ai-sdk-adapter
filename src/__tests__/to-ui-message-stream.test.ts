@@ -111,6 +111,36 @@ describe('toUIMessageStream', () => {
       ).toBe('input-required');
     });
 
+    it.each([
+      [TaskState.TASK_STATE_FAILED, 'failed'],
+      [TaskState.TASK_STATE_REJECTED, 'rejected'],
+    ])('reports unsuccessful terminal state %s as an error', async (state, label) => {
+      if (mockStatusUpdateEvent.payload?.$case !== 'statusUpdate') {
+        throw new Error('Expected status update fixture');
+      }
+      const update = mockStatusUpdateEvent.payload.value;
+      const event: StreamResponse = {
+        ...mockStatusUpdateEvent,
+        payload: {
+          $case: 'statusUpdate',
+          value: {
+            ...update,
+            contextId: '',
+            taskId: '',
+            metadata: undefined,
+            status: { ...update.status, state },
+          },
+        },
+      };
+      const chunks = await collectChunks(toUIMessageStream(createMockStream([event])));
+      expect(chunks.find((chunk) => chunk.type === 'finish')).toMatchObject({
+        finishReason: 'error',
+      });
+      expect(chunks.find((chunk) => chunk.type === 'message-metadata')).toMatchObject({
+        messageMetadata: { state: label },
+      });
+    });
+
     it('should extract metadata from final status update', async () => {
       const stream = createMockStream([mockStatusUpdateEvent]);
       const uiStream = toUIMessageStream(stream);
@@ -664,7 +694,11 @@ describe('toUIMessageStream', () => {
       }
 
       const uiStream = toUIMessageStream(errorStream(), { callbacks });
-      await expect(collectChunks(uiStream)).rejects.toThrow();
+      await expect(collectChunks(uiStream)).rejects.toThrow('Stream error');
+      expect(callbacks.onError).toHaveBeenCalledOnce();
+      expect(callbacks.onError).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'Stream error' }),
+      );
     });
 
     it('should propagate callback errors to the stream', async () => {
@@ -672,11 +706,13 @@ describe('toUIMessageStream', () => {
         onStart: vi.fn(() => {
           throw new Error('Callback error');
         }),
+        onError: vi.fn(),
       };
       const stream = createMockStream([mockStatusUpdateEvent]);
       const uiStream = toUIMessageStream(stream, { callbacks });
       await expect(collectChunks(uiStream)).rejects.toThrow('Callback error');
       expect(callbacks.onStart).toHaveBeenCalled();
+      expect(callbacks.onError).toHaveBeenCalledOnce();
     });
 
     it('should call all callbacks in correct order', async () => {
