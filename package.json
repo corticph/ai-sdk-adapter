@@ -47,7 +47,7 @@
   },
   "dependencies": {
     "@ai-sdk/provider": "^3.0.0",
-    "@ai-sdk/provider-utils": "^4.0.69"
+    "@ai-sdk/provider-utils": "^5.0.96"
   },
   "devDependencies": {
     "@a2a-js/sdk": "^1.0.0",
